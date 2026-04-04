@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diagnóstico de Decisão de Fronteira</title>
+  <style>
+    :root {
+      --bg: #0f0f13;
+      --surface: #1a1a24;
+      --surface2: #22222f;
+      --border: #2e2e40;
+      --text: #e8e8f0;
+      --muted: #888898;
+      --accent: #7c6af7;
+      --accent2: #5b8ef5;
+
+      --landmine: #e05c5c;
+      --flywheel: #e09a3a;
+      --intelligence: #5fb8e0;
+
+      --yes: #4caf7c;
+      --no: #e05c5c;
+      --na: #888898;
+
+      --poder: #7c6af7;
+      --potencial: #5fb8e0;
+      --ambiguidade: #e09a3a;
+      --fraqueza: #e05c5c;
+      --traicao: #c03030;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 0 0 80px;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 32px 24px 24px;
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: clamp(1.4rem, 4vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 8px;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      max-width: 600px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+
+    .decision-input {
+      max-width: 720px;
+      margin: 28px auto 0;
+      padding: 0 16px;
+    }
+
+    .decision-input label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .decision-input input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .decision-input input:focus {
+      border-color: var(--accent);
+    }
+
+    .decision-input input::placeholder { color: var(--muted); }
+
+    /* Score bar */
+    #score-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    #score-display {
+      font-size: 1.6rem;
+      font-weight: 800;
+      min-width: 70px;
+      color: var(--text);
+      transition: color 0.3s;
+    }
+
+    .track-wrap {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .track {
+      position: relative;
+      height: 10px;
+      border-radius: 5px;
+      background: var(--surface2);
+      overflow: hidden;
+    }
+
+    #track-fill {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      border-radius: 5px;
+      transition: all 0.3s ease;
+      background: var(--potencial);
+    }
+
+    #axis-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      transition: color 0.3s;
+      white-space: nowrap;
+    }
+
+    .progress-counts {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* Reset button */
+    #btn-reset {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    #btn-reset:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    /* Main content */
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+
+    .group {
+      margin-bottom: 32px;
+    }
+
+    .group-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .group-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 4px 10px;
+      border-radius: 100px;
+    }
+
+    .group-badge.landmine {
+      background: rgba(224, 92, 92, 0.15);
+      color: var(--landmine);
+      border: 1px solid rgba(224, 92, 92, 0.3);
+    }
+
+    .group-badge.flywheel {
+      background: rgba(224, 154, 58, 0.15);
+      color: var(--flywheel);
+      border: 1px solid rgba(224, 154, 58, 0.3);
+    }
+
+    .group-badge.intelligence {
+      background: rgba(95, 184, 224, 0.12);
+      color: var(--intelligence);
+      border: 1px solid rgba(95, 184, 224, 0.3);
+    }
+
+    .group-weight {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    /* Criteria card */
+    .criterion {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .criterion.answered-yes {
+      border-color: rgba(76, 175, 124, 0.4);
+      background: rgba(76, 175, 124, 0.05);
+    }
+
+    .criterion.answered-no {
+      border-color: rgba(224, 92, 92, 0.35);
+      background: rgba(224, 92, 92, 0.04);
+    }
+
+    .criterion.answered-na {
+      border-color: rgba(136, 136, 152, 0.3);
+      opacity: 0.75;
+    }
+
+    .criterion-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .criterion-name {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .criterion-question {
+      font-size: 0.95rem;
+      line-height: 1.45;
+      color: var(--text);
+    }
+
+    .criterion-controls {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+      align-items: center;
+      padding-top: 2px;
+    }
+
+    .btn-choice {
+      border: none;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      letter-spacing: 0.04em;
+    }
+
+    .btn-yes {
+      background: rgba(76, 175, 124, 0.12);
+      color: rgba(76, 175, 124, 0.7);
+      border: 1px solid rgba(76, 175, 124, 0.2);
+    }
+
+    .btn-yes.active, .btn-yes:hover {
+      background: rgba(76, 175, 124, 0.25);
+      color: var(--yes);
+      border-color: rgba(76, 175, 124, 0.5);
+    }
+
+    .btn-no {
+      background: rgba(224, 92, 92, 0.1);
+      color: rgba(224, 92, 92, 0.6);
+      border: 1px solid rgba(224, 92, 92, 0.18);
+    }
+
+    .btn-no.active, .btn-no:hover {
+      background: rgba(224, 92, 92, 0.22);
+      color: var(--no);
+      border-color: rgba(224, 92, 92, 0.45);
+    }
+
+    .btn-na {
+      background: rgba(136, 136, 152, 0.08);
+      color: rgba(136, 136, 152, 0.5);
+      border: 1px solid rgba(136, 136, 152, 0.15);
+      font-size: 0.72rem;
+    }
+
+    .btn-na.active, .btn-na:hover {
+      background: rgba(136, 136, 152, 0.18);
+      color: var(--muted);
+      border-color: rgba(136, 136, 152, 0.35);
+    }
+
+    /* Result panel */
+    #result-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      margin-top: 32px;
+      text-align: center;
+      transition: border-color 0.4s;
+    }
+
+    #result-axis {
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+
+    #result-meaning {
+      font-size: 0.95rem;
+      color: var(--muted);
+      line-height: 1.6;
+      max-width: 520px;
+      margin: 0 auto 16px;
+    }
+
+    #result-score-big {
+      font-size: 3rem;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+
+    .result-ranges {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 20px;
+      text-align: left;
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      border: 1px solid transparent;
+      transition: all 0.3s;
+    }
+
+    .range-row.current {
+      background: rgba(255,255,255,0.04);
+      border-color: var(--border);
+    }
+
+    .range-label {
+      font-weight: 700;
+      min-width: 120px;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .range-range {
+      color: var(--muted);
+      min-width: 100px;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .range-desc { color: var(--muted); flex: 1; font-size: 0.82rem; }
+
+    /* Color map */
+    .c-poder { color: var(--poder); }
+    .c-potencial { color: var(--potencial); }
+    .c-ambiguidade { color: var(--ambiguidade); }
+    .c-fraqueza { color: var(--fraqueza); }
+    .c-traicao { color: var(--traicao); }
+
+    @media (max-width: 500px) {
+      .criterion { flex-direction: column; gap: 10px; }
+      .criterion-controls { flex-wrap: wrap; }
+      #score-bar { gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Diagnóstico de Decisão de Fronteira</h1>
+  <p>Responda Sim ou Não para cada critério. A pontuação é calculada automaticamente e indica se você está tomando a decisão certa.</p>
+  <div class="decision-input">
+    <label for="decision-text">Qual é a decisão que você está avaliando?</label>
+    <input type="text" id="decision-text" placeholder="Ex: Largar o emprego para empreender, aceitar a proposta X..." />
+  </div>
+</header>
+
+<div id="score-bar">
+  <div id="score-display">0</div>
+  <div class="track-wrap">
+    <div class="track"><div id="track-fill"></div></div>
+  </div>
+  <div id="axis-label">—</div>
+  <div class="progress-counts"><span id="answered-count">0</span> / <span id="total-count">0</span></div>
+  <button id="btn-reset">Reiniciar</button>
+</div>
+
+<main id="main-content"></main>
+
+<script>
+const GROUPS = [
+  {
+    id: "landmines",
+    label: "The Landmines",
+    badgeClass: "landmine",
+    weight: 25,
+    weightLabel: "±25 pontos cada",
+    criteria: [
+      { id: "polarity",    name: "POLARITY",       question: "Essa decisão é a MAIS DIFÍCIL entre as alternativas?" },
+      { id: "warp",        name: "WARP ANALYSIS",  question: "O pior cenário é recuperável em MENOS de 1 ano?" },
+      { id: "zero_dare",   name: "ZERO / DARE",    question: "Essa decisão evita completamente fazer malabarismo com um zero? (arriscar tudo)" },
+    ]
+  },
+  {
+    id: "flywheel",
+    label: "Flywheel & Logic",
+    badgeClass: "flywheel",
+    weight: 15,
+    weightLabel: "±15 pontos cada",
+    criteria: [
+      { id: "asymmetry",      name: "ASYMMETRY",                      question: "O potencial de ganho supera o potencial de perda?" },
+      { id: "fw_courage",     name: "FLYWHEEL — Coragem Episódica",    question: "Essa escolha exige coragem pontual para iniciar?" },
+      { id: "fw_discipline",  name: "FLYWHEEL — Disciplina de Rotina", question: "Essa escolha exige disciplina sustentada?" },
+      { id: "fw_discomfort",  name: "FLYWHEEL — Desconforto Temporário", question: "Essa decisão exige algum desconforto temporário?" },
+      { id: "regret",         name: "REGRET REHEARSAL",               question: "Essa decisão vai eliminar arrependimento futuro?" },
+      { id: "comfort",        name: "COMFORT ZONE",                   question: "Essa decisão estica sua zona de conforto?" },
+      { id: "ev",             name: "EXPECTED VALUE",                 question: "O valor esperado é melhor que a alternativa?" },
+    ]
+  },
+  {
+    id: "intelligence",
+    label: "Intelligence Signals",
+    badgeClass: "intelligence",
+    weight: 5,
+    weightLabel: "±5 pontos cada",
+    criteria: [
+      { id: "care",           name: "CARE",              question: "A decisão é responsável, cautelosa e raciocinada?" },
+      { id: "zero_base",      name: "ZERO-BASE",         question: "Você tomaria essa decisão hoje, sabendo o que sabe?" },
+      { id: "transience",     name: "TRANSIENCE",        question: "A dor inicial é maior que a alternativa?" },
+      { id: "persistence",    name: "PERSISTENCE",       question: "A facilidade/alegria futura é maior que a alternativa?" },
+      { id: "stop_drop",      name: "STOP, DROP, ROLL",  question: "Essa decisão é racional e livre de emoção?" },
+      { id: "gravity",        name: "GRAVITY",           question: "Essa decisão é livre de pressão cultural ou tradição?" },
+      { id: "radar",          name: "RADAR",             question: "É baseada na realidade e não numa narrativa de \"sabotagem\" do passado?" },
+      { id: "sacred_cow",     name: "SACRED COW",        question: "A decisão está livre de uma Vaca Sagrada que você está protegendo?" },
+      { id: "identity",       name: "IDENTITY PRISON",   question: "Isso desafia quem você acha que é?" },
+      { id: "talent",         name: "TALENT PRISON",     question: "Isso exige novas habilidades ou aprendizado?" },
+      { id: "wadm",           name: "WADM",              question: "Essa escolha vence uma análise WADM?" },
+      { id: "backcasting",    name: "BACKCASTING",       question: "Isso honra quem você quer ser em 5–10 anos?" },
+      { id: "main_char",      name: "MAIN CHARACTER",    question: "Isso é um movimento de herói, como num filme, jogo ou CEO?" },
+      { id: "kaizen",         name: "KAIZEN CHESS",      question: "Essa decisão fomenta melhoria diária, independente do resultado?" },
+      { id: "due_diligence",  name: "DUE DILIGENCE",     question: "Você expôs os detalhes e as incógnitas?" },
+      { id: "canary",         name: "CANARY QUESTIONS *",question: "Você colocou um \"canário\" para testar se há toxinas?", optional: true },
+      { id: "genchi",         name: "GENCHI GENBUTSU *", question: "Você verificou a verdade no campo, pessoalmente?", optional: true },
+      { id: "first_princ",    name: "FIRST PRINCIPLES",  question: "Isso sobrevive a uma auditoria de Primeiros Princípios?" },
+      { id: "truth_trans",    name: "TRUTH TRANSLATION", question: "Você desmascarou a verdadeira natureza da decisão?" },
+      { id: "hansei",         name: "HANSEI",            question: "Essa decisão respeita seu passado com honestidade?" },
+      { id: "edgelording",    name: "EDGELORDING *",     question: "Isso sobrevive a um ataque / auditoria de \"Red Team\"?", optional: true },
+      { id: "stoic",          name: "STOIC SURRENDER",   question: "Isso está em fluxo com o destino ou suas crenças fundamentais?" },
+      { id: "silva",          name: "SILVA CODE",        question: "Você \"dormiu com isso\" por pelo menos uma noite?" },
+      { id: "eventuality",    name: "EVENTUALITY",       question: "Isso serve a \"pele\" que você vai vestir em 10 anos?" },
+      { id: "inevitability",  name: "INEVITABILITY",     question: "Essa escolha é imune a racionalizações tipo \"YOLO\"?" },
+      { id: "phone_booth",    name: "PHONE BOOTH PERSONA", question: "Sua melhor versão faria esse movimento?" },
+      { id: "wwjd",           name: "WWJD",              question: "Seu mentor mais respeitado tomaria essa decisão?" },
+      { id: "fick",           name: "FICK",              question: "Você sente um nível saudável de medo de \"fronteira\" sobre isso?" },
+      { id: "luck",           name: "LUCK",              question: "Isso é uma carta do \"Fortune Deck\" de terreno alto?" },
+      { id: "grounding",      name: "GROUNDING",         question: "Você reajustou expectativas para o desafio real?" },
+      { id: "solution",       name: "SOLUTION PRISON",   question: "Isso está fora do que é familiar ou normal?" },
+      { id: "buridan",        name: "BURIDAN",           question: "Essa decisão chuta o status quo nos dentes?" },
+      { id: "pizza",          name: "$600 PIZZA *",      question: "O custo sobrevive a uma análise de valor-por-uso?", optional: true },
+      { id: "detox",          name: "DETOX",             question: "Essa decisão melhora Muda, Mura ou Muri?" },
+    ]
+  }
+];
+
+const RANGES = [
+  { min: 151,  max: 350,  axis: "EIXO DO PODER",      cls: "c-poder",      meaning: "Você está Escolhendo o Difícil. Decisão de Comando. Seu eu futuro vai te agradecer." },
+  { min: 51,   max: 150,  axis: "EIXO DO POTENCIAL",  cls: "c-potencial",  meaning: "Parece ser terreno alto, mas há NOs preocupantes. Examine-os e veja se mais diligência é possível." },
+  { min: -50,  max: 50,   axis: "EIXO DA AMBIGUIDADE",cls: "c-ambiguidade",meaning: "Zona de Perigo. Examine seus NOs e veja se pode melhorar a inteligência da decisão ou mitigar riscos." },
+  { min: -150, max: -51,  axis: "EIXO DA FRAQUEZA",   cls: "c-fraqueza",   meaning: "Provavelmente decisão de terreno baixo com consequências duradouras. Reconsidere completamente." },
+  { min: -350, max: -151, axis: "EIXO DA TRAIÇÃO",    cls: "c-traicao",    meaning: "Essa decisão é provavelmente traição contra seu eu futuro — costurando uma pele na qual você vai congelar." },
+];
+
+// State: { [criterionId]: 'yes' | 'no' | 'na' | null }
+const state = {};
+GROUPS.forEach(g => g.criteria.forEach(c => { state[c.id] = null; }));
+
+function getWeight(groupId) {
+  const g = GROUPS.find(g => g.id === groupId);
+  return g ? g.weight : 5;
+}
+
+function calcScore() {
+  let total = 0;
+  GROUPS.forEach(g => {
+    g.criteria.forEach(c => {
+      const v = state[c.id];
+      if (v === 'yes') total += g.weight;
+      else if (v === 'no') total -= g.weight;
+      // na and null don't count
+    });
+  });
+  return total;
+}
+
+function getRange(score) {
+  return RANGES.find(r => score >= r.min && score <= r.max) || RANGES[2];
+}
+
+function countAnswered() {
+  return Object.values(state).filter(v => v !== null).length;
+}
+
+function totalCriteria() {
+  return Object.keys(state).length;
+}
+
+function updateScoreBar() {
+  const score = calcScore();
+  const range = getRange(score);
+  const answered = countAnswered();
+  const total = totalCriteria();
+
+  const scoreEl = document.getElementById('score-display');
+  scoreEl.textContent = (score >= 0 ? '+' : '') + score;
+  scoreEl.className = range.cls;
+
+  const fill = document.getElementById('track-fill');
+  // Map -350..+350 to 0..100%
+  const pct = ((score + 350) / 700) * 100;
+  fill.style.width = pct + '%';
+  fill.style.left = '0';
+
+  // Color fill
+  const colorMap = { 'c-poder': '#7c6af7', 'c-potencial': '#5fb8e0', 'c-ambiguidade': '#e09a3a', 'c-fraqueza': '#e05c5c', 'c-traicao': '#c03030' };
+  fill.style.background = colorMap[range.cls] || '#5fb8e0';
+
+  document.getElementById('axis-label').textContent = range.axis;
+  document.getElementById('axis-label').className = range.cls;
+
+  document.getElementById('answered-count').textContent = answered;
+  document.getElementById('total-count').textContent = total;
+
+  // Update result panel
+  const panel = document.getElementById('result-panel');
+  const axisEl = document.getElementById('result-axis');
+  const meaningEl = document.getElementById('result-meaning');
+  const scoreBig = document.getElementById('result-score-big');
+
+  axisEl.textContent = range.axis;
+  axisEl.className = range.cls;
+  meaningEl.textContent = range.meaning;
+  scoreBig.textContent = (score >= 0 ? '+' : '') + score;
+  scoreBig.className = range.cls;
+  panel.style.borderColor = colorMap[range.cls] + '60';
+
+  // Highlight current range row
+  document.querySelectorAll('.range-row').forEach(row => {
+    row.classList.toggle('current', row.dataset.axis === range.axis);
+  });
+}
+
+function setAnswer(id, value) {
+  state[id] = (state[id] === value) ? null : value; // toggle off if same
+  const card = document.querySelector(`[data-criterion="${id}"]`);
+  card.classList.remove('answered-yes', 'answered-no', 'answered-na');
+  if (state[id]) card.classList.add('answered-' + state[id]);
+
+  ['yes', 'no', 'na'].forEach(v => {
+    const btn = card.querySelector('.btn-' + v);
+    if (btn) btn.classList.toggle('active', state[id] === v);
+  });
+
+  updateScoreBar();
+}
+
+function renderCriteria() {
+  const main = document.getElementById('main-content');
+  main.innerHTML = '';
+
+  GROUPS.forEach(group => {
+    const section = document.createElement('section');
+    section.className = 'group';
+
+    section.innerHTML = `
+      <div class="group-header">
+        <span class="group-badge ${group.badgeClass}">${group.label}</span>
+        <span class="group-weight">${group.weightLabel}</span>
+      </div>
+    `;
+
+    group.criteria.forEach(c => {
+      const card = document.createElement('div');
+      card.className = 'criterion';
+      card.dataset.criterion = c.id;
+
+      const naBtn = c.optional
+        ? `<button class="btn-choice btn-na" data-id="${c.id}" data-val="na">N/A</button>`
+        : '';
+
+      card.innerHTML = `
+        <div class="criterion-info">
+          <div class="criterion-name">${c.name}</div>
+          <div class="criterion-question">${c.question}</div>
+        </div>
+        <div class="criterion-controls">
+          <button class="btn-choice btn-yes" data-id="${c.id}" data-val="yes">SIM</button>
+          <button class="btn-choice btn-no" data-id="${c.id}" data-val="no">NÃO</button>
+          ${naBtn}
+        </div>
+      `;
+
+      section.appendChild(card);
+    });
+
+    main.appendChild(section);
+  });
+
+  // Result panel
+  const result = document.createElement('div');
+  result.id = 'result-panel';
+  result.innerHTML = `
+    <div id="result-score-big">0</div>
+    <div id="result-axis" style="margin-top:4px">—</div>
+    <div id="result-meaning" style="margin-top:10px">Responda os critérios acima para obter seu diagnóstico.</div>
+    <div class="result-ranges">
+      ${RANGES.map(r => `
+        <div class="range-row" data-axis="${r.axis}">
+          <span class="range-label ${r.cls}">${r.axis}</span>
+          <span class="range-range">${r.min > 0 ? '+' : ''}${r.min} a ${r.max > 0 ? '+' : ''}${r.max}</span>
+          <span class="range-desc">${r.meaning}</span>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  main.appendChild(result);
+
+  // Event delegation
+  main.addEventListener('click', e => {
+    const btn = e.target.closest('[data-val]');
+    if (!btn) return;
+    setAnswer(btn.dataset.id, btn.dataset.val);
+  });
+}
+
+function resetAll() {
+  Object.keys(state).forEach(k => { state[k] = null; });
+  document.querySelectorAll('.criterion').forEach(c => {
+    c.className = 'criterion';
+    c.querySelectorAll('.btn-choice').forEach(b => b.classList.remove('active'));
+  });
+  updateScoreBar();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderCriteria();
+  updateScoreBar();
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+});
+</script>
+</body>
+</html>
